@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --app-canvas: #f8f9fa;
+  --app-surface: #ffffff;
+  --app-surface-subtle: #f1f3f5;
+  --app-ink: #111318;
+  --app-muted: #5c6370;
+  --app-border: rgba(17, 19, 24, 0.09);
+  --app-accent: #2563eb;
+  --app-accent-fg: #ffffff;
+  --app-radius: 12px;
+}
+
+.dark {
+  --app-canvas: #0f1115;
+  --app-surface: #171a21;
+  --app-surface-subtle: #1e222b;
+  --app-ink: #f3f4f6;
+  --app-muted: #9ca3af;
+  --app-border: rgba(255, 255, 255, 0.1);
+  --app-accent: #3b82f6;
+  --app-accent-fg: #ffffff;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    background-color: var(--app-canvas);
+    color: var(--app-ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--app-canvas);
+    color: var(--app-ink);
+    transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.theme-canvas {
+  background-color: var(--app-canvas);
+  color: var(--app-ink);
+}
+
+.theme-surface {
+  background-color: var(--app-surface);
+  border-color: var(--app-border);
+}
+
+.theme-surface-subtle {
+  background-color: var(--app-surface-subtle);
+}
+
+.theme-muted {
+  color: var(--app-muted);
+}
+
+.theme-border {
+  border-color: var(--app-border);
+}
+
+.theme-accent-bg {
+  background-color: var(--app-accent);
+  color: var(--app-accent-fg);
+}
+
+.theme-accent-text {
+  color: var(--app-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

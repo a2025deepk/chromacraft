@@ -1,0 +1,6 @@
+{
+  "name": "ChromaCraft",
+  "description": "Online theme studio and curated storefront to browse, customize, preview, apply, and publish UI and mobile themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
