@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { ArrowRight, FolderOpen, RefreshCw, Search } from 'lucide-react';
+import { ApplyGuideModal } from './components/ApplyGuideModal';
 import { DevicePreview } from './components/DevicePreview';
 import { LivePlaygroundView } from './components/LivePlaygroundView';
 import { MyThemesView } from './components/MyThemesView';
@@ -99,6 +100,7 @@ export default function App() {
 
   const [activeTheme, setActiveTheme] = useState<ThemeItem>(() => readStoredActiveTheme());
   const [inspectedTheme, setInspectedTheme] = useState<ThemeWithPermissions | null>(null);
+  const [applyGuideTheme, setApplyGuideTheme] = useState<ThemeItem | null>(null);
   const [studioSeedTheme, setStudioSeedTheme] = useState<ThemeItem | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -284,9 +286,15 @@ export default function App() {
     [themes]
   );
 
+  const handleApplyThemeLiveOnly = async (theme: ThemeItem) => {
+    setActiveTheme(theme);
+    notify(`Previewing "${theme.name}" live.`);
+    await recordOnlineDownload(theme.id);
+  };
+
   const handleApplyTheme = async (theme: ThemeItem) => {
     setActiveTheme(theme);
-    notify(`Installed "${theme.name}" — Wallpaper, Lock, Icons & Font applied.`);
+    setApplyGuideTheme(theme);
     await recordOnlineDownload(theme.id);
   };
 
@@ -718,7 +726,7 @@ export default function App() {
             onPublish={handlePublishTheme}
             onApplyPreview={(draft) => {
               setActiveTheme(draft);
-              notify(`Installed "${draft.name}" live — Wallpaper, Lock, Icons & Font applied.`);
+              setApplyGuideTheme(draft);
             }}
             onDownloadDraft={(draft) => handleDownloadTheme(draft, 'itz')}
           />
@@ -750,7 +758,8 @@ export default function App() {
           <LivePlaygroundView
             themes={themes}
             activeTheme={activeTheme}
-            onApply={handleApplyTheme}
+            onApply={handleApplyThemeLiveOnly}
+            onOpenApplyGuide={handleApplyTheme}
             onDownload={handleDownloadTheme}
           />
         )}
@@ -813,6 +822,18 @@ export default function App() {
         }}
         onDelete={handleDeleteTheme}
         onNotify={notify}
+      />
+
+      {/* Step-by-Step Apply Guide Modal */}
+      <ApplyGuideModal
+        theme={applyGuideTheme}
+        onClose={() => setApplyGuideTheme(null)}
+        onDownloadWallpaper={(t) => handleDownloadTheme(t, 'wallpaper')}
+        onDownloadItz={(t) => handleDownloadTheme(t, 'itz')}
+        onComplete={(t) => {
+          setActiveTheme(t);
+          notify(`Theme Applied Successfully — "${t.name}" is now active.`);
+        }}
       />
 
       {/* Quiet Floating Feedback Toast */}

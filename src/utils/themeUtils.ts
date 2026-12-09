@@ -142,25 +142,51 @@ export function downloadThemeCss(theme: ThemeItem): void {
 
 export async function downloadThemeWallpaper(theme: ThemeItem): Promise<void> {
   if (theme.wallpaper.startsWith('gradient:')) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
-  <defs>
-    <radialGradient id="bg" cx="22%" cy="22%" r="85%">
-      <stop offset="0%" stop-color="${theme.palette.accent}" stop-opacity="0.28"/>
-      <stop offset="52%" stop-color="${theme.palette.canvas}" stop-opacity="1"/>
-      <stop offset="100%" stop-color="${theme.palette.surface}" stop-opacity="1"/>
-    </radialGradient>
-    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
-      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="${theme.palette.ink}" stroke-opacity="0.1" stroke-width="1"/>
-    </pattern>
-  </defs>
-  <rect width="1600" height="1200" fill="${theme.palette.canvas}"/>
-  <rect width="1600" height="1200" fill="url(#bg)"/>
-  <rect width="1600" height="1200" fill="url(#grid)"/>
-  <circle cx="1220" cy="310" r="190" fill="${theme.palette.accent}" fill-opacity="0.18"/>
-  <circle cx="380" cy="880" r="240" fill="${theme.palette.ink}" fill-opacity="0.06"/>
-</svg>`;
-    triggerFileDownload(`${theme.id}-wallpaper.svg`, svg, 'image/svg+xml;charset=utf-8');
-    return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = theme.palette.canvas;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const grad = ctx.createRadialGradient(260, 420, 40, 540, 960, 1250);
+      grad.addColorStop(0, `${theme.palette.accent}55`);
+      grad.addColorStop(0.55, theme.palette.canvas);
+      grad.addColorStop(1, theme.palette.surface);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = theme.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.94)
+      );
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${theme.id}-wallpaper.jpg`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        return;
+      }
+    }
   }
 
   const response = await fetch(theme.wallpaper);

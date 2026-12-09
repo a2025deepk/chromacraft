@@ -9,6 +9,7 @@ interface LivePlaygroundViewProps {
   themes: ThemeItem[];
   activeTheme: ThemeItem;
   onApply: (theme: ThemeItem) => void;
+  onOpenApplyGuide: (theme: ThemeItem) => void;
   onDownload: (theme: ThemeItem, format: DownloadFormat) => void;
 }
 
@@ -16,6 +17,7 @@ export const LivePlaygroundView: React.FC<LivePlaygroundViewProps> = ({
   themes,
   activeTheme,
   onApply,
+  onOpenApplyGuide,
   onDownload,
 }) => {
   return (
@@ -56,11 +58,19 @@ export const LivePlaygroundView: React.FC<LivePlaygroundViewProps> = ({
           <button
             type="button"
             onClick={() => onDownload(activeTheme, 'itz')}
-            className="inline-flex items-center gap-1.5 theme-accent-bg px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 border theme-border theme-surface px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-80 whitespace-nowrap"
             style={{ borderRadius: 'var(--app-radius)' }}
           >
             <Download className="h-3.5 w-3.5" />
             Download .itz
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenApplyGuide(activeTheme)}
+            className="inline-flex items-center gap-1.5 theme-accent-bg px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+            style={{ borderRadius: 'var(--app-radius)' }}
+          >
+            Apply All
           </button>
         </div>
       </div>

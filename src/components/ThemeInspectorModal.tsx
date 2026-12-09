@@ -222,9 +222,8 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
                 <p className="mt-1">
                   Download creates <span className="font-mono">{theme.id}.itz</span> with{' '}
                   <span className="font-mono">description.xml</span>, HD wallpapers, 8 themed PNG
-                  icons, lockscreen config, and font settings. Tap <strong>Install All</strong> to
-                  apply live now, or open the <span className="font-mono">.itz</span> file in
-                  iTheme / Local Themes on your phone.
+                  icons, lockscreen config, and font settings. Tap <strong>Apply All</strong> to
+                  open the 4-step Apply Guide (Wallpaper, Home, Lock &amp; Launcher Icons).
                 </p>
               </div>
             </div>
@@ -244,11 +243,15 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onApply(theme)}
-                  className="border theme-border theme-surface px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer transition-opacity hover:opacity-80"
+                  onClick={() => {
+                    onClose();
+                    onApply(theme);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 border theme-border theme-surface px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer transition-opacity hover:opacity-80"
                   style={{ borderRadius: 'var(--app-radius)' }}
                 >
-                  {isApplied ? 'Installed' : 'Install All'}
+                  {isApplied && <Check className="h-4 w-4" aria-hidden="true" />}
+                  Apply All
                 </button>
 
                 <button

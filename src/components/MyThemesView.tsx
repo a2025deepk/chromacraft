@@ -90,8 +90,16 @@ export const MyThemesView: React.FC<MyThemesViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onDownload(activeTheme)}
+            onClick={() => onApply(activeTheme)}
             className="inline-flex items-center gap-1.5 theme-accent-bg px-4 py-2 text-xs font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+            style={{ borderRadius: 'var(--app-radius)' }}
+          >
+            Apply All
+          </button>
+          <button
+            type="button"
+            onClick={() => onDownload(activeTheme)}
+            className="inline-flex items-center gap-1.5 border theme-border px-4 py-2 text-xs font-semibold cursor-pointer hover:opacity-80 whitespace-nowrap"
             style={{ borderRadius: 'var(--app-radius)' }}
           >
             <Download className="h-3.5 w-3.5" />

@@ -195,7 +195,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({
               style={{ borderRadius: 'var(--app-radius)' }}
             >
               {isApplied && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-              {isApplied ? 'Installed' : 'Install All'}
+              Apply All
             </button>
           </div>
         </div>

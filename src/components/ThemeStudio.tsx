@@ -538,10 +538,10 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
             <button
               type="button"
               onClick={() => onApplyPreview(draftTheme)}
-              className="border theme-border theme-surface px-5 py-3 text-sm font-medium cursor-pointer hover:opacity-80 whitespace-nowrap"
+              className="border theme-border theme-surface px-5 py-3 text-sm font-semibold cursor-pointer hover:opacity-80 whitespace-nowrap"
               style={{ borderRadius: 'var(--app-radius)' }}
             >
-              Install Live Preview
+              Apply All
             </button>
           </div>
         </form>
