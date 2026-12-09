@@ -16,6 +16,10 @@ export type FontPreset =
   | 'Outfit'
   | 'DM Sans';
 
+export type IconStyle = 'tinted' | 'minimal' | 'outlined';
+
+export type LockStyle = 'editorial' | 'centered' | 'compact';
+
 export interface ThemePalette {
   canvas: string;
   surface: string;
@@ -31,10 +35,12 @@ export interface ThemeItem {
   creator: string;
   category: ThemeCategory;
   mode: ThemeMode;
-  wallpaper: string; // '/src/assets/images/...' or 'gradient:<id>'
+  wallpaper: string; // '/src/assets/images/...' or 'gradient:<id>' or data URL for imported .itz
   palette: ThemePalette;
   radius: RadiusPreset;
   font: FontPreset;
+  iconStyle?: IconStyle;
+  lockStyle?: LockStyle;
   likes: number;
   downloads: number;
   featured?: boolean;
@@ -53,6 +59,8 @@ export interface CreateThemeInput {
   palette: ThemePalette;
   radius: RadiusPreset;
   font: FontPreset;
+  iconStyle?: IconStyle;
+  lockStyle?: LockStyle;
   creatorToken: string;
 }
 

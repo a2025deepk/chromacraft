@@ -108,6 +108,76 @@ export function triggerFileDownload(filename: string, content: string, mimeType:
   URL.revokeObjectURL(url);
 }
 
+export function downloadThemePack(theme: ThemeItem): void {
+  const css = buildThemeCss(theme);
+  const pack = {
+    schema: 'chromacraft-theme/v1',
+    exportedAt: new Date().toISOString(),
+    id: theme.id,
+    name: theme.name,
+    tagline: theme.tagline,
+    creator: theme.creator,
+    category: theme.category,
+    mode: theme.mode,
+    font: theme.font,
+    radius: theme.radius,
+    palette: theme.palette,
+    wallpaper: theme.wallpaper,
+    cssVariables: css,
+  };
+  triggerFileDownload(
+    `${theme.id}-theme.json`,
+    JSON.stringify(pack, null, 2),
+    'application/json;charset=utf-8'
+  );
+}
+
+export function downloadThemeCss(theme: ThemeItem): void {
+  triggerFileDownload(
+    `${theme.id}-theme.css`,
+    buildThemeCss(theme),
+    'text/css;charset=utf-8'
+  );
+}
+
+export async function downloadThemeWallpaper(theme: ThemeItem): Promise<void> {
+  if (theme.wallpaper.startsWith('gradient:')) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+  <defs>
+    <radialGradient id="bg" cx="22%" cy="22%" r="85%">
+      <stop offset="0%" stop-color="${theme.palette.accent}" stop-opacity="0.28"/>
+      <stop offset="52%" stop-color="${theme.palette.canvas}" stop-opacity="1"/>
+      <stop offset="100%" stop-color="${theme.palette.surface}" stop-opacity="1"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="${theme.palette.ink}" stroke-opacity="0.1" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="1200" fill="${theme.palette.canvas}"/>
+  <rect width="1600" height="1200" fill="url(#bg)"/>
+  <rect width="1600" height="1200" fill="url(#grid)"/>
+  <circle cx="1220" cy="310" r="190" fill="${theme.palette.accent}" fill-opacity="0.18"/>
+  <circle cx="380" cy="880" r="240" fill="${theme.palette.ink}" fill-opacity="0.06"/>
+</svg>`;
+    triggerFileDownload(`${theme.id}-wallpaper.svg`, svg, 'image/svg+xml;charset=utf-8');
+    return;
+  }
+
+  const response = await fetch(theme.wallpaper);
+  if (!response.ok) {
+    throw new Error('Wallpaper image could not be fetched.');
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${theme.id}-wallpaper.jpg`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function formatCompactCount(count: number): string {
   if (count >= 1000) {
     return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`;

@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "Theme": {
+      "title": "Theme",
+      "description": "A published UI and mobile .itz theme stored in the public online catalog.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "description": "Display name of the theme."
+        },
+        "tagline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 140,
+          "description": "Short description of the theme."
+        },
+        "creator": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Creator display name."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Minimal", "Editorial", "Dark Mode", "Nature", "Architectural"],
+          "description": "Theme catalog category."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Appearance mode."
+        },
+        "wallpaper": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(/src/assets/images/|gradient:)[a-zA-Z0-9_\\-\\.]+$",
+          "description": "Wallpaper image path or preset gradient identifier."
+        },
+        "palette": {
+          "type": "object",
+          "description": "Five-color hex palette (canvas, surface, ink, muted, accent)."
+        },
+        "radius": {
+          "type": "string",
+          "enum": ["sharp", "balanced", "soft"],
+          "description": "Corner geometry preset."
+        },
+        "font": {
+          "type": "string",
+          "enum": ["Bricolage Grotesque", "Plus Jakarta Sans", "Fraunces", "Outfit", "DM Sans"],
+          "description": "Display font family."
+        },
+        "iconStyle": {
+          "type": "string",
+          "enum": ["tinted", "minimal", "outlined"],
+          "description": "Bundled icon pack style."
+        },
+        "lockStyle": {
+          "type": "string",
+          "enum": ["editorial", "centered", "compact"],
+          "description": "Lock screen clock style."
+        },
+        "likes": {
+          "type": "number",
+          "description": "Public like counter."
+        },
+        "downloads": {
+          "type": "number",
+          "description": "Public .itz download counter."
+        },
+        "isOfficial": {
+          "type": "boolean",
+          "description": "Whether the theme is an official curated preset."
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID or creator identifier who published the theme."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "tagline",
+        "creator",
+        "category",
+        "mode",
+        "wallpaper",
+        "palette",
+        "radius",
+        "font",
+        "iconStyle",
+        "lockStyle",
+        "likes",
+        "downloads",
+        "isOfficial",
+        "ownerUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/themes/{themeId}": {
+      "schema": { "$ref": "#/entities/Theme" },
+      "description": "Publicly readable online themes catalog; authenticated verified users can publish and delete their own themes, and increment likes/downloads."
+    }
+  }
+}

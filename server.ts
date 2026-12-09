@@ -3,9 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import { DEFAULT_THEMES } from './src/data/defaultThemes.ts';
-import type { ThemeCategory, ThemeItem, ThemeMode, RadiusPreset, FontPreset } from './src/types/theme.ts';
+import type {
+  FontPreset,
+  IconStyle,
+  LockStyle,
+  RadiusPreset,
+  ThemeCategory,
+  ThemeItem,
+  ThemeMode,
+} from './src/types/theme.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +29,8 @@ const ALLOWED_CATEGORIES: ThemeCategory[] = [
 ];
 const ALLOWED_MODES: ThemeMode[] = ['light', 'dark'];
 const ALLOWED_RADII: RadiusPreset[] = ['sharp', 'balanced', 'soft'];
+const ALLOWED_ICON_STYLES: IconStyle[] = ['tinted', 'minimal', 'outlined'];
+const ALLOWED_LOCK_STYLES: LockStyle[] = ['editorial', 'centered', 'compact'];
 const ALLOWED_FONTS: FontPreset[] = [
   'Bricolage Grotesque',
   'Plus Jakarta Sans',
@@ -47,6 +56,13 @@ function ensureStore(): ThemeItem[] {
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
+      const existingIds = new Set(parsed.map((item: ThemeItem) => item.id));
+      const missingDefaults = DEFAULT_THEMES.filter((t) => !existingIds.has(t.id));
+      if (missingDefaults.length > 0) {
+        const merged = [...missingDefaults, ...(parsed as ThemeItem[])];
+        saveStore(merged);
+        return merged;
+      }
       return parsed as ThemeItem[];
     }
   } catch (err) {
@@ -91,12 +107,16 @@ async function startServer() {
 
   let themes: ThemeItem[] = ensureStore();
 
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
   // GET /api/themes - List online themes with optional search/filter/sort
   app.get('/api/themes', (req, res) => {
     const category = typeof req.query.category === 'string' ? req.query.category : '';
     const mode = typeof req.query.mode === 'string' ? req.query.mode : '';
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
-    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'trending';
+    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
     const token = typeof req.headers['x-creator-token'] === 'string' ? req.headers['x-creator-token'] : '';
     const requesterHash = token ? hashToken(token) : undefined;
 
@@ -120,10 +140,10 @@ async function startServer() {
 
     if (sort === 'downloads') {
       result.sort((a, b) => b.downloads - a.downloads);
-    } else if (sort === 'newest') {
-      result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    } else {
+    } else if (sort === 'trending') {
       result.sort((a, b) => b.likes * 3 + b.downloads * 0.2 - (a.likes * 3 + a.downloads * 0.2));
+    } else {
+      result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
 
     res.json({
@@ -154,6 +174,12 @@ async function startServer() {
     const mode = body.mode as ThemeMode;
     const radius = body.radius as RadiusPreset;
     const font = body.font as FontPreset;
+    const iconStyle: IconStyle = ALLOWED_ICON_STYLES.includes(body.iconStyle)
+      ? body.iconStyle
+      : 'tinted';
+    const lockStyle: LockStyle = ALLOWED_LOCK_STYLES.includes(body.lockStyle)
+      ? body.lockStyle
+      : 'editorial';
     const wallpaper = body.wallpaper;
     const palette = body.palette;
     const creatorToken = typeof body.creatorToken === 'string' ? body.creatorToken.trim() : '';
@@ -227,6 +253,8 @@ async function startServer() {
       },
       radius,
       font,
+      iconStyle,
+      lockStyle,
       likes: 1,
       downloads: 1,
       featured: false,
@@ -290,8 +318,12 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

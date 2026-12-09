@@ -1,0 +1,131 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isHexColor(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidPalette(p) {
+      return p is map
+        && p.keys().hasAll(['canvas', 'surface', 'ink', 'muted', 'accent'])
+        && p.keys().hasOnly(['canvas', 'surface', 'ink', 'muted', 'accent'])
+        && isHexColor(p.canvas)
+        && isHexColor(p.surface)
+        && isHexColor(p.ink)
+        && isHexColor(p.muted)
+        && isHexColor(p.accent);
+    }
+
+    // Validation Blueprint matching firebase-blueprint.json verbatim
+    function isValidTheme(data) {
+      return data.keys().hasAll([
+          'name', 'tagline', 'creator', 'category', 'mode', 'wallpaper',
+          'palette', 'radius', 'font', 'iconStyle', 'lockStyle',
+          'likes', 'downloads', 'isOfficial', 'ownerUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'tagline', 'creator', 'category', 'mode', 'wallpaper',
+          'palette', 'radius', 'font', 'iconStyle', 'lockStyle',
+          'likes', 'downloads', 'isOfficial', 'ownerUid', 'createdAt', 'featured'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 48
+        && data.tagline is string && data.tagline.size() >= 4 && data.tagline.size() <= 140
+        && data.creator is string && data.creator.size() >= 2 && data.creator.size() <= 40
+        && data.category in ['Minimal', 'Editorial', 'Dark Mode', 'Nature', 'Architectural']
+        && data.mode in ['light', 'dark']
+        && data.wallpaper is string
+        && data.wallpaper.size() <= 240
+        && data.wallpaper.matches('^(/src/assets/images/|gradient:)[a-zA-Z0-9_\\-\\.]+$')
+        && isValidPalette(data.palette)
+        && data.radius in ['sharp', 'balanced', 'soft']
+        && data.font in ['Bricolage Grotesque', 'Plus Jakarta Sans', 'Fraunces', 'Outfit', 'DM Sans']
+        && data.iconStyle in ['tinted', 'minimal', 'outlined']
+        && data.lockStyle in ['editorial', 'centered', 'compact']
+        && data.likes is number && data.likes >= 0
+        && data.downloads is number && data.downloads >= 0
+        && data.isOfficial is bool
+        && data.ownerUid is string && isValidId(data.ownerUid);
+    }
+
+    // Public Online Themes Catalog (Zero PII stored in this collection)
+    match /themes/{themeId} {
+      allow get: if isValidId(themeId);
+      allow list: if resource.data.isOfficial is bool;
+
+      // Publish new theme: requires verified signed-in user and strict schema match
+      allow create: if isVerifiedUser()
+        && isValidId(themeId)
+        && isValidTheme(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().isOfficial == false
+        && incoming().likes == 1
+        && incoming().downloads == 1
+        && incoming().createdAt == request.time;
+
+      // Action-Based Updates: counter increments or owner theme edits
+      allow update: if isValidId(themeId)
+        && isValidTheme(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().isOfficial == existing().isOfficial
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Public download counter increment (+1)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['downloads'])
+            && incoming().downloads == existing().downloads + 1
+          )
+          ||
+          // Action 2: Public like/unlike counter toggle (+/-1)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likes'])
+            && (
+              incoming().likes == existing().likes + 1
+              || incoming().likes == existing().likes - 1
+            )
+          )
+          ||
+          // Action 3: Owner updating their own published theme fields
+          (
+            isVerifiedUser()
+            && existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'tagline', 'category', 'mode', 'wallpaper',
+              'palette', 'radius', 'font', 'iconStyle', 'lockStyle'
+            ])
+          )
+        );
+
+      // Only the verified theme owner can delete their own non-official theme
+      allow delete: if isVerifiedUser()
+        && isValidId(themeId)
+        && existing().isOfficial == false
+        && existing().ownerUid == request.auth.uid;
+    }
+  }
+}

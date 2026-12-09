@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bookmark, Check, Heart } from 'lucide-react';
+import { Bookmark, Check, Download, Heart } from 'lucide-react';
 import { RADIUS_PX } from '../data/defaultThemes';
 import type { ThemeItem } from '../types/theme';
 import { formatCompactCount, getContrastingForeground } from '../utils/themeUtils';
@@ -12,6 +12,7 @@ interface ThemeCardProps {
   isSaved: boolean;
   onInspect: (theme: ThemeItem) => void;
   onApply: (theme: ThemeItem) => void;
+  onDownload: (theme: ThemeItem) => void;
   onToggleLike: (theme: ThemeItem) => void;
   onToggleSave: (theme: ThemeItem) => void;
 }
@@ -23,6 +24,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({
   isSaved,
   onInspect,
   onApply,
+  onDownload,
   onToggleLike,
   onToggleSave,
 }) => {
@@ -93,15 +95,23 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({
         <div>
           <div className="flex items-center justify-between gap-2 text-xs theme-muted">
             <div className="flex items-center gap-1.5 truncate">
+              {!theme.isOfficial && (
+                <>
+                  <span className="font-semibold" style={{ color: 'var(--app-ink)' }}>
+                    Published
+                  </span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
               <span>{theme.category}</span>
               <span aria-hidden="true">·</span>
               <span>{theme.mode === 'dark' ? 'Dark' : 'Light'}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{formatCompactCount(theme.downloads)} uses</span>
+              <span className="tabular-nums">{formatCompactCount(theme.downloads)} downloads</span>
             </div>
 
             {isApplied && (
-              <span className="text-xs font-semibold theme-accent-text whitespace-nowrap shrink-0">
+              <span className="text-xs font-semibold whitespace-nowrap shrink-0" style={{ color: 'var(--app-ink)' }}>
                 Active
               </span>
             )}
@@ -120,47 +130,64 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({
           <p className="mt-1 line-clamp-2 text-sm theme-muted leading-relaxed">
             {theme.tagline}
           </p>
+          <p className="mt-2 text-[11px] theme-muted">
+            .itz pack · Wallpaper · Lock · Icons · Font
+          </p>
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-3 border-t theme-border pt-3.5">
-          <span className="text-xs theme-muted truncate">by {theme.creator}</span>
+        <div className="mt-4 flex flex-col gap-3 border-t theme-border pt-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs theme-muted truncate">by {theme.creator}</span>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onToggleLike(theme)}
+                aria-label={isLiked ? `Unlike ${theme.name}` : `Like ${theme.name}`}
+                className={`inline-flex h-8 items-center gap-1 px-2 text-xs font-medium tabular-nums transition-colors cursor-pointer rounded-md hover:opacity-80 ${
+                  isLiked ? 'text-rose-600 dark:text-rose-400' : 'theme-muted'
+                }`}
+              >
+                <Heart
+                  className="h-3.5 w-3.5"
+                  fill={isLiked ? 'currentColor' : 'none'}
+                  aria-hidden="true"
+                />
+                <span>{theme.likes}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleSave(theme)}
+                aria-label={isSaved ? `Remove ${theme.name} from saved` : `Save ${theme.name}`}
+                className={`inline-flex h-8 w-8 items-center justify-center transition-colors cursor-pointer rounded-md hover:opacity-80 ${
+                  isSaved ? 'theme-accent-text' : 'theme-muted'
+                }`}
+              >
+                <Bookmark
+                  className="h-3.5 w-3.5"
+                  fill={isSaved ? 'currentColor' : 'none'}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => onToggleLike(theme)}
-              aria-label={isLiked ? `Unlike ${theme.name}` : `Like ${theme.name}`}
-              className={`inline-flex h-8 items-center gap-1 px-2 text-xs font-medium tabular-nums transition-colors cursor-pointer rounded-md hover:opacity-80 ${
-                isLiked ? 'text-rose-600 dark:text-rose-400' : 'theme-muted'
-              }`}
+              onClick={() => onDownload(theme)}
+              className="inline-flex h-9 items-center justify-center gap-1.5 border theme-border theme-surface px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition-opacity duration-150 hover:opacity-80"
+              style={{ borderRadius: 'var(--app-radius)' }}
             >
-              <Heart
-                className="h-3.5 w-3.5"
-                fill={isLiked ? 'currentColor' : 'none'}
-                aria-hidden="true"
-              />
-              <span>{theme.likes}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onToggleSave(theme)}
-              aria-label={isSaved ? `Remove ${theme.name} from saved` : `Save ${theme.name}`}
-              className={`inline-flex h-8 w-8 items-center justify-center transition-colors cursor-pointer rounded-md hover:opacity-80 ${
-                isSaved ? 'theme-accent-text' : 'theme-muted'
-              }`}
-            >
-              <Bookmark
-                className="h-3.5 w-3.5"
-                fill={isSaved ? 'currentColor' : 'none'}
-                aria-hidden="true"
-              />
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Download .itz
             </button>
 
             <button
               type="button"
               onClick={() => onApply(theme)}
-              className={`inline-flex h-8 items-center gap-1 px-3 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-opacity duration-150 ${
+              className={`inline-flex h-9 items-center justify-center gap-1.5 px-3 text-xs font-semibold whitespace-nowrap cursor-pointer transition-opacity duration-150 ${
                 isApplied
                   ? 'theme-surface-subtle border theme-border'
                   : 'theme-accent-bg hover:opacity-90'
@@ -168,7 +195,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({
               style={{ borderRadius: 'var(--app-radius)' }}
             >
               {isApplied && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-              {isApplied ? 'Applied' : 'Apply'}
+              {isApplied ? 'Installed' : 'Install All'}
             </button>
           </div>
         </div>

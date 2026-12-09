@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Heart,
+  Image as ImageIcon,
   Link2,
   Sliders,
   Trash2,
@@ -13,12 +14,12 @@ import {
 } from 'lucide-react';
 import type { ThemeItem } from '../types/theme';
 import {
-  buildThemeCss,
   formatCompactCount,
   getContrastRatio,
-  triggerFileDownload,
 } from '../utils/themeUtils';
 import { DevicePreview } from './DevicePreview';
+
+export type DownloadFormat = 'itz' | 'pack' | 'css' | 'wallpaper';
 
 export interface ThemeWithPermissions extends ThemeItem {
   canDelete?: boolean;
@@ -31,6 +32,7 @@ interface ThemeInspectorModalProps {
   isSaved: boolean;
   onClose: () => void;
   onApply: (theme: ThemeWithPermissions) => void;
+  onDownload: (theme: ThemeWithPermissions, format: DownloadFormat) => void;
   onToggleLike: (theme: ThemeWithPermissions) => void;
   onToggleSave: (theme: ThemeWithPermissions) => void;
   onRemixInStudio: (theme: ThemeWithPermissions) => void;
@@ -45,6 +47,7 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
   isSaved,
   onClose,
   onApply,
+  onDownload,
   onToggleLike,
   onToggleSave,
   onRemixInStudio,
@@ -84,32 +87,6 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
     }
   };
 
-  const handleExportCss = () => {
-    const css = buildThemeCss(theme);
-    triggerFileDownload(`${theme.id}.css`, css, 'text/css;charset=utf-8');
-    onNotify(`Downloaded ${theme.id}.css`);
-  };
-
-  const handleExportJson = () => {
-    const payload = {
-      id: theme.id,
-      name: theme.name,
-      creator: theme.creator,
-      category: theme.category,
-      mode: theme.mode,
-      font: theme.font,
-      radius: theme.radius,
-      palette: theme.palette,
-      wallpaper: theme.wallpaper,
-    };
-    triggerFileDownload(
-      `${theme.id}.theme.json`,
-      JSON.stringify(payload, null, 2),
-      'application/json;charset=utf-8'
-    );
-    onNotify(`Downloaded ${theme.id}.theme.json`);
-  };
-
   const handleCopyShareLink = () => {
     const url = new URL(window.location.href);
     url.searchParams.set('theme', theme.id);
@@ -143,7 +120,7 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
             <span aria-hidden="true">·</span>
             <span>{theme.mode === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
             <span aria-hidden="true">·</span>
-            <span className="tabular-nums">{formatCompactCount(theme.downloads)} applies</span>
+            <span className="tabular-nums">{formatCompactCount(theme.downloads)} downloads</span>
           </div>
           <button
             type="button"
@@ -174,20 +151,26 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
               <p className="mt-3 text-sm leading-relaxed theme-muted">{theme.tagline}</p>
 
               {/* Specs row — clean unboxed typography */}
-              <div className="mt-5 grid grid-cols-3 gap-4 border-y theme-border py-4">
+              <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 border-y theme-border py-4">
                 <div>
-                  <p className="text-xs theme-muted">Display Font</p>
-                  <p className="mt-0.5 text-sm font-semibold truncate">{theme.font}</p>
+                  <p className="text-xs theme-muted">Wallpaper</p>
+                  <p className="mt-0.5 text-sm font-semibold">Home + Lock</p>
                 </div>
                 <div>
-                  <p className="text-xs theme-muted">Corner Radius</p>
-                  <p className="mt-0.5 text-sm font-semibold capitalize">{theme.radius}</p>
-                </div>
-                <div>
-                  <p className="text-xs theme-muted">Text Contrast</p>
-                  <p className="mt-0.5 text-sm font-semibold font-mono tabular-nums">
-                    {contrast.toFixed(1)}:1 · {contrastGrade}
+                  <p className="text-xs theme-muted">Lock Clock</p>
+                  <p className="mt-0.5 text-sm font-semibold capitalize">
+                    {theme.lockStyle ?? 'editorial'}
                   </p>
+                </div>
+                <div>
+                  <p className="text-xs theme-muted">Icon Pack</p>
+                  <p className="mt-0.5 text-sm font-semibold capitalize">
+                    {theme.iconStyle ?? 'tinted'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs theme-muted">Font</p>
+                  <p className="mt-0.5 text-sm font-semibold truncate">{theme.font}</p>
                 </div>
               </div>
 
@@ -195,6 +178,9 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
               <div className="mt-5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold theme-muted">Color Tokens (click to copy)</h3>
+                  <span className="text-xs font-mono tabular-nums theme-muted">
+                    Contrast {contrast.toFixed(1)}:1 · {contrastGrade}
+                  </span>
                 </div>
                 <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {paletteEntries.map((item) => (
@@ -224,6 +210,23 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
                   ))}
                 </div>
               </div>
+
+              {/* .itz Quick Install Note */}
+              <div
+                className="mt-5 border theme-border theme-surface-subtle p-3.5 text-xs theme-muted leading-relaxed"
+                style={{ borderRadius: 'var(--app-radius)' }}
+              >
+                <p className="font-semibold" style={{ color: 'var(--app-ink)' }}>
+                  Readymade .itz Package — Wallpaper + Lock + Icons + Font
+                </p>
+                <p className="mt-1">
+                  Download creates <span className="font-mono">{theme.id}.itz</span> with{' '}
+                  <span className="font-mono">description.xml</span>, HD wallpapers, 8 themed PNG
+                  icons, lockscreen config, and font settings. Tap <strong>Install All</strong> to
+                  apply live now, or open the <span className="font-mono">.itz</span> file in
+                  iTheme / Local Themes on your phone.
+                </p>
+              </div>
             </div>
 
             {/* Action Cluster */}
@@ -231,11 +234,21 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onApply(theme)}
-                  className="flex-1 theme-accent-bg px-5 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
+                  onClick={() => onDownload(theme, 'itz')}
+                  className="flex-1 inline-flex items-center justify-center gap-2 theme-accent-bg px-5 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer transition-opacity hover:opacity-90"
                   style={{ borderRadius: 'var(--app-radius)' }}
                 >
-                  {isApplied ? 'Currently Applied' : 'Apply Theme Live'}
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Download .itz
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onApply(theme)}
+                  className="border theme-border theme-surface px-4 py-2.5 text-sm font-semibold whitespace-nowrap cursor-pointer transition-opacity hover:opacity-80"
+                  style={{ borderRadius: 'var(--app-radius)' }}
+                >
+                  {isApplied ? 'Installed' : 'Install All'}
                 </button>
 
                 <button
@@ -267,6 +280,26 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
                   type="button"
+                  onClick={() => onDownload(theme, 'wallpaper')}
+                  className="inline-flex items-center justify-center gap-1.5 border theme-border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-80 whitespace-nowrap"
+                  style={{ borderRadius: 'var(--app-radius)' }}
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  Wallpaper
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onDownload(theme, 'css')}
+                  className="inline-flex items-center justify-center gap-1.5 border theme-border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-80 whitespace-nowrap"
+                  style={{ borderRadius: 'var(--app-radius)' }}
+                >
+                  <Code2 className="h-3.5 w-3.5" />
+                  CSS File
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     onRemixInStudio(theme);
                     onClose();
@@ -276,26 +309,6 @@ export const ThemeInspectorModal: React.FC<ThemeInspectorModalProps> = ({
                 >
                   <Sliders className="h-3.5 w-3.5" />
                   Customize
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExportCss}
-                  className="inline-flex items-center justify-center gap-1.5 border theme-border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-80 whitespace-nowrap"
-                  style={{ borderRadius: 'var(--app-radius)' }}
-                >
-                  <Code2 className="h-3.5 w-3.5" />
-                  Export CSS
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExportJson}
-                  className="inline-flex items-center justify-center gap-1.5 border theme-border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-80 whitespace-nowrap"
-                  style={{ borderRadius: 'var(--app-radius)' }}
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  JSON Pack
                 </button>
 
                 <button

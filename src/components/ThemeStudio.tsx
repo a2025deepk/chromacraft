@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Globe, RotateCcw, Send } from 'lucide-react';
+import { Check, Download, Globe, RotateCcw, Send } from 'lucide-react';
 import { WALLPAPER_OPTIONS } from '../data/defaultThemes';
 import type {
   FontPreset,
+  IconStyle,
+  LockStyle,
   RadiusPreset,
   ThemeCategory,
   ThemeItem,
@@ -63,14 +65,18 @@ interface ThemeStudioProps {
     palette: ThemePalette;
     radius: RadiusPreset;
     font: FontPreset;
+    iconStyle: IconStyle;
+    lockStyle: LockStyle;
   }) => Promise<boolean>;
   onApplyPreview: (draftTheme: ThemeItem) => void;
+  onDownloadDraft: (draftTheme: ThemeItem) => void;
 }
 
 export const ThemeStudio: React.FC<ThemeStudioProps> = ({
   initialTheme,
   onPublish,
   onApplyPreview,
+  onDownloadDraft,
 }) => {
   const [name, setName] = useState(initialTheme ? `${initialTheme.name} Remix` : 'Monsoon Slate');
   const [tagline, setTagline] = useState(
@@ -89,6 +95,8 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
   );
   const [radius, setRadius] = useState<RadiusPreset>(initialTheme?.radius ?? 'balanced');
   const [font, setFont] = useState<FontPreset>(initialTheme?.font ?? 'Bricolage Grotesque');
+  const [iconStyle, setIconStyle] = useState<IconStyle>(initialTheme?.iconStyle ?? 'tinted');
+  const [lockStyle, setLockStyle] = useState<LockStyle>(initialTheme?.lockStyle ?? 'editorial');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -102,10 +110,17 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
     setPalette(initialTheme.palette);
     setRadius(initialTheme.radius);
     setFont(initialTheme.font);
+    setIconStyle(initialTheme.iconStyle ?? 'tinted');
+    setLockStyle(initialTheme.lockStyle ?? 'editorial');
   }, [initialTheme]);
 
   const draftTheme: ThemeItem = {
-    id: 'studio-draft',
+    id:
+      name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'custom-theme',
     name: name.trim() || 'Untitled Theme',
     tagline: tagline.trim() || 'Custom user theme draft.',
     creator: creator.trim() || 'You',
@@ -115,6 +130,8 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
     palette,
     radius,
     font,
+    iconStyle,
+    lockStyle,
     likes: 1,
     downloads: 1,
     createdAt: new Date().toISOString(),
@@ -144,6 +161,8 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
     setPalette(MODE_PRESETS.light);
     setRadius('balanced');
     setFont('Bricolage Grotesque');
+    setIconStyle('tinted');
+    setLockStyle('editorial');
     setErrorMsg(null);
   };
 
@@ -176,6 +195,8 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
         palette,
         radius,
         font,
+        iconStyle,
+        lockStyle,
       });
       if (!ok) {
         setErrorMsg('Could not publish theme right now. Please try again.');
@@ -429,6 +450,51 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
             </div>
           </div>
 
+          {/* 06. Icons & Lock Screen (.itz Bundle) */}
+          <div className="border-t theme-border pt-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="flex flex-col gap-2.5">
+              <h2 className="font-display text-base font-semibold">06. Icon Pack Style</h2>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['tinted', 'minimal', 'outlined'] as IconStyle[]).map((styleOpt) => (
+                  <button
+                    key={styleOpt}
+                    type="button"
+                    onClick={() => setIconStyle(styleOpt)}
+                    className={`border px-3 py-2 text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                      iconStyle === styleOpt
+                        ? 'theme-accent-bg border-transparent'
+                        : 'theme-border theme-surface hover:opacity-85'
+                    }`}
+                    style={{ borderRadius: 'var(--app-radius)' }}
+                  >
+                    {styleOpt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <h2 className="font-display text-base font-semibold">07. Lock Screen Clock</h2>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['editorial', 'centered', 'compact'] as LockStyle[]).map((lockOpt) => (
+                  <button
+                    key={lockOpt}
+                    type="button"
+                    onClick={() => setLockStyle(lockOpt)}
+                    className={`border px-3 py-2 text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                      lockStyle === lockOpt
+                        ? 'theme-accent-bg border-transparent'
+                        : 'theme-border theme-surface hover:opacity-85'
+                    }`}
+                    style={{ borderRadius: 'var(--app-radius)' }}
+                  >
+                    {lockOpt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {errorMsg && (
             <p
               role="alert"
@@ -461,11 +527,21 @@ export const ThemeStudio: React.FC<ThemeStudioProps> = ({
 
             <button
               type="button"
+              onClick={() => onDownloadDraft(draftTheme)}
+              className="inline-flex items-center justify-center gap-2 border theme-border theme-surface px-5 py-3 text-sm font-semibold cursor-pointer hover:opacity-80 whitespace-nowrap"
+              style={{ borderRadius: 'var(--app-radius)' }}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download .itz
+            </button>
+
+            <button
+              type="button"
               onClick={() => onApplyPreview(draftTheme)}
               className="border theme-border theme-surface px-5 py-3 text-sm font-medium cursor-pointer hover:opacity-80 whitespace-nowrap"
               style={{ borderRadius: 'var(--app-radius)' }}
             >
-              Test Live on This App
+              Install Live Preview
             </button>
           </div>
         </form>

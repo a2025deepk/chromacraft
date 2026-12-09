@@ -1,25 +1,44 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, RefreshCw, Search } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { ArrowRight, FolderOpen, RefreshCw, Search } from 'lucide-react';
 import { DevicePreview } from './components/DevicePreview';
 import { LivePlaygroundView } from './components/LivePlaygroundView';
 import { MyThemesView } from './components/MyThemesView';
 import { ThemeCard } from './components/ThemeCard';
 import {
   ThemeInspectorModal,
+  type DownloadFormat,
   type ThemeWithPermissions,
 } from './components/ThemeInspectorModal';
 import { ThemeStudio } from './components/ThemeStudio';
 import { TopBar, type AppView } from './components/TopBar';
 import { DEFAULT_THEMES, STUDIO_DEFAULT_THEME } from './data/defaultThemes';
+import {
+  auth,
+  isFirebaseConfigured,
+  testFirebaseConnection,
+} from './firebase';
+import {
+  deleteThemeFromDatabase,
+  fetchOnlineThemes,
+  recordThemeDownloadInDatabase,
+  saveThemeToDatabase,
+  subscribeToFirebaseThemes,
+  toggleThemeLikeInDatabase,
+  type SaveThemeDraft,
+} from './services/themeDatabase';
 import type {
-  FontPreset,
-  RadiusPreset,
   ThemeCategory,
   ThemeItem,
   ThemeMode,
-  ThemePalette,
 } from './types/theme';
-import { applyThemeToDocument } from './utils/themeUtils';
+import { downloadItzTheme, importItzFile } from './utils/itzPackager';
+import {
+  applyThemeToDocument,
+  downloadThemeCss,
+  downloadThemePack,
+  downloadThemeWallpaper,
+} from './utils/themeUtils';
 
 const STORAGE_ACTIVE_KEY = 'chromacraft_active_theme_v1';
 const STORAGE_SAVED_KEY = 'chromacraft_saved_ids_v1';
@@ -75,7 +94,7 @@ function readStoredActiveTheme(): ThemeItem {
 export default function App() {
   const [view, setView] = useState<AppView>('discover');
   const [themes, setThemes] = useState<ThemeWithPermissions[]>(DEFAULT_THEMES);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeTheme, setActiveTheme] = useState<ThemeItem>(() => readStoredActiveTheme());
@@ -85,11 +104,12 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | ThemeCategory>('All');
   const [modeFilter, setModeFilter] = useState<'all' | ThemeMode>('all');
-  const [sortBy, setSortBy] = useState<'trending' | 'downloads' | 'newest'>('trending');
+  const [sortBy, setSortBy] = useState<'newest' | 'trending' | 'downloads'>('newest');
 
   const [savedIds, setSavedIds] = useState<Set<string>>(() => readStoredIdSet(STORAGE_SAVED_KEY));
   const [likedIds, setLikedIds] = useState<Set<string>>(() => readStoredIdSet(STORAGE_LIKED_KEY));
   const [toast, setToast] = useState<string | null>(null);
+  const itzFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const creatorToken = useMemo(() => getOrCreateCreatorToken(), []);
 
@@ -102,6 +122,21 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // Subscribe to Firebase Auth state & validate Firestore connectivity after first paint
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) return;
+    const timer = window.setTimeout(() => {
+      testFirebaseConnection();
+    }, 1500);
+    const unsubAuth = onAuthStateChanged(auth, () => {
+      // Auth state listener keeps Firebase Auth session active across reloads
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubAuth();
+    };
+  }, []);
 
   // Apply active theme variables and dark mode class to root document
   useEffect(() => {
@@ -134,16 +169,8 @@ export default function App() {
     setLoading(true);
     setLoadError(null);
     try {
-      const response = await fetch('/api/themes', {
-        headers: { 'x-creator-token': creatorToken },
-      });
-      if (!response.ok) {
-        throw new Error(`Server responded with ${response.status}`);
-      }
-      const data = await response.json();
-      if (Array.isArray(data.themes)) {
-        setThemes(data.themes);
-      }
+      const loaded = await fetchOnlineThemes(creatorToken);
+      setThemes(loaded);
     } catch (err) {
       console.error('Could not load online themes:', err);
       setLoadError('Showing offline catalog — online theme sync could not be reached.');
@@ -153,6 +180,38 @@ export default function App() {
   }, [creatorToken]);
 
   useEffect(() => {
+    if (isFirebaseConfigured) {
+      let settled = false;
+      setLoading(true);
+      const fallbackTimer = window.setTimeout(() => {
+        if (!settled) {
+          setLoading(false);
+        }
+      }, 4000);
+
+      const unsub = subscribeToFirebaseThemes(
+        (liveThemes) => {
+          settled = true;
+          window.clearTimeout(fallbackTimer);
+          setThemes(liveThemes);
+          setLoading(false);
+          setLoadError(null);
+        },
+        () => {
+          settled = true;
+          window.clearTimeout(fallbackTimer);
+          setLoading(false);
+          setLoadError(null);
+        }
+      );
+      if (unsub) {
+        return () => {
+          window.clearTimeout(fallbackTimer);
+          unsub();
+        };
+      }
+      window.clearTimeout(fallbackTimer);
+    }
     fetchThemes();
   }, [fetchThemes]);
 
@@ -201,27 +260,106 @@ export default function App() {
   }, [themes, selectedCategory, modeFilter, searchQuery, sortBy]);
 
   const featuredTheme = useMemo(() => {
-    return themes.find((t) => t.id === activeTheme.id) ?? themes[0] ?? STUDIO_DEFAULT_THEME;
-  }, [themes, activeTheme.id]);
+    const bangalOrNewest =
+      themes.find((t) => !t.isOfficial) ?? themes[0] ?? STUDIO_DEFAULT_THEME;
+    if (activeTheme.id !== STUDIO_DEFAULT_THEME.id) {
+      return themes.find((t) => t.id === activeTheme.id) ?? activeTheme;
+    }
+    return bangalOrNewest;
+  }, [themes, activeTheme]);
+
+  const recordOnlineDownload = useCallback(
+    async (themeId: string) => {
+      const existsOnline = themes.some((t) => t.id === themeId);
+      if (!existsOnline) return;
+      setThemes((prev) =>
+        prev.map((t) => (t.id === themeId ? { ...t, downloads: t.downloads + 1 } : t))
+      );
+      setInspectedTheme((curr) =>
+        curr && curr.id === themeId ? { ...curr, downloads: curr.downloads + 1 } : curr
+      );
+
+      await recordThemeDownloadInDatabase(themeId);
+    },
+    [themes]
+  );
 
   const handleApplyTheme = async (theme: ThemeItem) => {
     setActiveTheme(theme);
-    notify(`Applied "${theme.name}" live.`);
+    notify(`Installed "${theme.name}" — Wallpaper, Lock, Icons & Font applied.`);
+    await recordOnlineDownload(theme.id);
+  };
 
-    if (theme.id === 'studio-draft') return;
-    setThemes((prev) =>
-      prev.map((t) => (t.id === theme.id ? { ...t, downloads: t.downloads + 1 } : t))
-    );
-    setInspectedTheme((curr) =>
-      curr && curr.id === theme.id ? { ...curr, downloads: curr.downloads + 1 } : curr
-    );
-
+  const handleDownloadTheme = async (
+    theme: ThemeItem,
+    format: DownloadFormat = 'itz'
+  ) => {
     try {
-      await fetch(`/api/themes/${encodeURIComponent(theme.id)}/download`, {
-        method: 'POST',
-      });
+      if (format === 'itz') {
+        notify(`Building ${theme.id}.itz (Wallpaper + Lock + Icons + Font)...`);
+        const summary = await downloadItzTheme(theme);
+        notify(
+          `Downloaded ${summary.filename} (${summary.sizeKb} KB · ${summary.fileCount} files) — Wallpaper + Lock + Icons + Font.`
+        );
+      } else if (format === 'css') {
+        downloadThemeCss(theme);
+        notify(`Downloaded "${theme.name}" CSS file.`);
+      } else if (format === 'wallpaper') {
+        await downloadThemeWallpaper(theme);
+        notify(`Downloaded "${theme.name}" wallpaper.`);
+      } else {
+        downloadThemePack(theme);
+        notify(`Downloaded "${theme.name}" JSON pack.`);
+      }
+      await recordOnlineDownload(theme.id);
     } catch {
-      // non-blocking counter update
+      notify('Could not download theme right now. Please try again.');
+    }
+  };
+
+  const handleImportItzFile = async (file: File) => {
+    try {
+      const imported = await importItzFile(file);
+      let finalTheme: ThemeWithPermissions = imported;
+
+      const safeWallpaper =
+        imported.wallpaper.startsWith('/src/assets/images/') ||
+        imported.wallpaper.startsWith('gradient:')
+          ? imported.wallpaper
+          : 'gradient:sage-studio';
+
+      try {
+        finalTheme = await saveThemeToDatabase(
+          {
+            name: imported.name.slice(0, 48),
+            tagline: imported.tagline.slice(0, 140),
+            creator: imported.creator.slice(0, 40),
+            category: imported.category,
+            mode: imported.mode,
+            wallpaper: safeWallpaper,
+            palette: imported.palette,
+            radius: imported.radius,
+            font: imported.font,
+            iconStyle: imported.iconStyle ?? 'tinted',
+            lockStyle: imported.lockStyle ?? 'editorial',
+          },
+          creatorToken
+        );
+      } catch {
+        // keep imported theme active locally if cloud save fails
+      }
+
+      setActiveTheme(finalTheme);
+      setThemes((prev) => {
+        const alreadyExists = prev.some((t) => t.id === finalTheme.id);
+        return alreadyExists ? prev : [finalTheme, ...prev];
+      });
+      setSavedIds((prev) => new Set(prev).add(finalTheme.id));
+      notify(
+        `Installed & published "${finalTheme.name}" to Firebase Online Catalog — Wallpaper, Lock, Icons & Font ready.`
+      );
+    } catch {
+      notify('Invalid .itz archive. Please pick a valid .itz theme file.');
     }
   };
 
@@ -247,15 +385,7 @@ export default function App() {
         : curr
     );
 
-    try {
-      await fetch(`/api/themes/${encodeURIComponent(theme.id)}/like`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: alreadyLiked ? 'unlike' : 'like' }),
-      });
-    } catch {
-      // keep optimistic UI
-    }
+    await toggleThemeLikeInDatabase(theme.id, alreadyLiked ? 'unlike' : 'like');
   };
 
   const handleToggleSave = (theme: ThemeItem) => {
@@ -266,55 +396,36 @@ export default function App() {
       else next.add(theme.id);
       return next;
     });
-    notify(alreadySaved ? `Removed "${theme.name}" from Saved.` : `Saved "${theme.name}".`);
+    notify(alreadySaved ? `Removed "${theme.name}" from Bookmarks.` : `Bookmarked "${theme.name}".`);
   };
 
-  const handlePublishTheme = async (draft: {
-    name: string;
-    tagline: string;
-    creator: string;
-    category: ThemeCategory;
-    mode: ThemeMode;
-    wallpaper: string;
-    palette: ThemePalette;
-    radius: RadiusPreset;
-    font: FontPreset;
-  }): Promise<boolean> => {
+  const handlePublishTheme = async (draft: SaveThemeDraft): Promise<boolean> => {
     try {
-      const res = await fetch('/api/themes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...draft, creatorToken }),
+      const published = await saveThemeToDatabase(draft, creatorToken);
+      setThemes((prev) => {
+        const filtered = prev.filter((t) => t.id !== published.id);
+        return [published, ...filtered];
       });
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data.theme) {
-        const published: ThemeWithPermissions = data.theme;
-        setThemes((prev) => [published, ...prev]);
-        setActiveTheme(published);
-        setSavedIds((prev) => new Set(prev).add(published.id));
-        setStudioSeedTheme(null);
-        setView('discover');
-        setSelectedCategory('All');
-        setModeFilter('all');
-        setSortBy('newest');
-        notify(`Published "${published.name}" online and applied it live.`);
-        return true;
-      }
-      return false;
+      setActiveTheme(published);
+      setSavedIds((prev) => new Set(prev).add(published.id));
+      setStudioSeedTheme(null);
+      setView('discover');
+      setSelectedCategory('All');
+      setModeFilter('all');
+      setSortBy('newest');
+      notify(`Saved "${published.name}" to Firebase and published live for everyone.`);
+      return true;
     } catch (err) {
       console.error('Publish failed:', err);
+      notify('Could not save to Firebase — check Firestore Database & Rules in Firebase Console.');
       return false;
     }
   };
 
   const handleDeleteTheme = async (theme: ThemeWithPermissions) => {
     try {
-      const res = await fetch(`/api/themes/${encodeURIComponent(theme.id)}`, {
-        method: 'DELETE',
-        headers: { 'x-creator-token': creatorToken },
-      });
-      if (!res.ok) {
+      const ok = await deleteThemeFromDatabase(theme.id, creatorToken);
+      if (!ok) {
         notify('Could not delete theme.');
         return;
       }
@@ -339,8 +450,8 @@ export default function App() {
     [themes, savedIds]
   );
 
-  const publishedThemes = useMemo(
-    () => themes.filter((t) => t.canDelete),
+  const communityThemes = useMemo(
+    () => themes.filter((t) => !t.isOfficial),
     [themes]
   );
 
@@ -357,7 +468,7 @@ export default function App() {
           setView(next);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        savedCount={savedIds.size}
+        onlineCount={themes.length}
       />
 
       <main className="flex-1">
@@ -370,15 +481,15 @@ export default function App() {
                   <div className="lg:col-span-7 flex flex-col justify-between gap-8">
                     <div>
                       <p className="text-xs font-medium theme-muted">
-                        Online Theme Storefront · Mobile &amp; Web UI Packs
+                        Readymade .itz Theme Store · Wallpaper · Lock · Icons · Font
                       </p>
                       <h1 className="mt-3 font-display text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-balance max-w-xl">
-                        Curated themes you can preview, customize, and publish online.
+                        Download readymade .itz themes and install everything together.
                       </h1>
                       <p className="mt-4 max-w-xl text-base theme-muted leading-relaxed">
-                        Browse editorial color systems paired with fine-art wallpapers. Apply any
-                        theme live across the workspace, export production CSS or JSON packs, or
-                        design your own in Theme Studio.
+                        Every download delivers a complete .itz package bundling HD wallpaper, lock
+                        screen clock, custom themed icons, and typography — ready to install in one
+                        tap or customize in Theme Studio.
                       </p>
 
                       <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -387,16 +498,28 @@ export default function App() {
                           className="inline-flex items-center gap-2 theme-accent-bg px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                           style={{ borderRadius: 'var(--app-radius)' }}
                         >
-                          Explore Themes
+                          Browse .itz Themes
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </a>
+                        <input
+                          ref={itzFileInputRef}
+                          type="file"
+                          accept=".itz,.zip"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleImportItzFile(file);
+                            e.target.value = '';
+                          }}
+                        />
                         <button
                           type="button"
-                          onClick={() => setView('studio')}
-                          className="border theme-border theme-surface px-5 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer hover:opacity-80"
+                          onClick={() => itzFileInputRef.current?.click()}
+                          className="inline-flex items-center gap-2 border theme-border theme-surface px-5 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer hover:opacity-80"
                           style={{ borderRadius: 'var(--app-radius)' }}
                         >
-                          Design Your Own
+                          <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                          Install .itz File
                         </button>
                       </div>
                     </div>
@@ -413,7 +536,7 @@ export default function App() {
                         <p className="font-display text-2xl font-semibold tabular-nums">
                           {totalDownloads.toLocaleString()}
                         </p>
-                        <p className="mt-0.5 text-xs theme-muted">Total Applies</p>
+                        <p className="mt-0.5 text-xs theme-muted">Total Downloads</p>
                       </div>
                       <div>
                         <p className="font-display text-2xl font-semibold truncate">
@@ -527,14 +650,14 @@ export default function App() {
                       aria-label="Sort themes"
                       value={sortBy}
                       onChange={(e) =>
-                        setSortBy(e.target.value as 'trending' | 'downloads' | 'newest')
+                        setSortBy(e.target.value as 'newest' | 'trending' | 'downloads')
                       }
                       className="border theme-border theme-surface px-3 py-1.5 text-xs font-medium cursor-pointer focus:outline-2 focus:outline-blue-600"
                       style={{ borderRadius: 'var(--app-radius)' }}
                     >
+                      <option value="newest">Newest Published</option>
                       <option value="trending">Trending</option>
-                      <option value="downloads">Most Applied</option>
-                      <option value="newest">Newest</option>
+                      <option value="downloads">Most Downloaded</option>
                     </select>
                   </div>
                 </div>
@@ -577,6 +700,7 @@ export default function App() {
                         isSaved={savedIds.has(theme.id)}
                         onInspect={(t) => setInspectedTheme(t)}
                         onApply={handleApplyTheme}
+                        onDownload={(t) => handleDownloadTheme(t, 'itz')}
                         onToggleLike={handleToggleLike}
                         onToggleSave={handleToggleSave}
                       />
@@ -594,16 +718,18 @@ export default function App() {
             onPublish={handlePublishTheme}
             onApplyPreview={(draft) => {
               setActiveTheme(draft);
-              notify(`Testing "${draft.name}" live on this app.`);
+              notify(`Installed "${draft.name}" live — Wallpaper, Lock, Icons & Font applied.`);
             }}
+            onDownloadDraft={(draft) => handleDownloadTheme(draft, 'itz')}
           />
         )}
 
         {view === 'saved' && (
           <MyThemesView
             activeTheme={activeTheme}
+            allOnlineThemes={themes}
+            communityThemes={communityThemes}
             savedThemes={savedThemes}
-            publishedThemes={publishedThemes}
             likedIds={likedIds}
             savedIds={savedIds}
             onResetDefault={() => {
@@ -612,10 +738,11 @@ export default function App() {
             }}
             onInspect={(t) => setInspectedTheme(t)}
             onApply={handleApplyTheme}
+            onDownload={(t) => handleDownloadTheme(t, 'itz')}
+            onImportItzFile={handleImportItzFile}
             onToggleLike={handleToggleLike}
             onToggleSave={handleToggleSave}
             onGoToStudio={() => setView('studio')}
-            onGoToDiscover={() => setView('discover')}
           />
         )}
 
@@ -624,7 +751,7 @@ export default function App() {
             themes={themes}
             activeTheme={activeTheme}
             onApply={handleApplyTheme}
-            onNotify={notify}
+            onDownload={handleDownloadTheme}
           />
         )}
       </main>
@@ -677,6 +804,7 @@ export default function App() {
           }
         }}
         onApply={handleApplyTheme}
+        onDownload={handleDownloadTheme}
         onToggleLike={handleToggleLike}
         onToggleSave={handleToggleSave}
         onRemixInStudio={(t) => {

@@ -1,40 +1,23 @@
 import React from 'react';
-import { Code2, Download } from 'lucide-react';
+import { Code2, Download, Image as ImageIcon } from 'lucide-react';
 import type { ThemeItem } from '../types/theme';
-import { buildThemeCss, triggerFileDownload } from '../utils/themeUtils';
+import { buildThemeCss } from '../utils/themeUtils';
 import { DevicePreview } from './DevicePreview';
+import type { DownloadFormat } from './ThemeInspectorModal';
 
 interface LivePlaygroundViewProps {
   themes: ThemeItem[];
   activeTheme: ThemeItem;
   onApply: (theme: ThemeItem) => void;
-  onNotify: (message: string) => void;
+  onDownload: (theme: ThemeItem, format: DownloadFormat) => void;
 }
 
 export const LivePlaygroundView: React.FC<LivePlaygroundViewProps> = ({
   themes,
   activeTheme,
   onApply,
-  onNotify,
+  onDownload,
 }) => {
-  const handleDownloadCss = () => {
-    triggerFileDownload(
-      `${activeTheme.id}.css`,
-      buildThemeCss(activeTheme),
-      'text/css;charset=utf-8'
-    );
-    onNotify(`Exported ${activeTheme.name} CSS variables.`);
-  };
-
-  const handleDownloadJson = () => {
-    triggerFileDownload(
-      `${activeTheme.id}.theme.json`,
-      JSON.stringify(activeTheme, null, 2),
-      'application/json;charset=utf-8'
-    );
-    onNotify(`Exported ${activeTheme.name} JSON pack.`);
-  };
-
   return (
     <section className="mx-auto max-w-[1200px] px-5 py-10 sm:px-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b theme-border pb-6">
@@ -51,24 +34,33 @@ export const LivePlaygroundView: React.FC<LivePlaygroundViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleDownloadCss}
+            onClick={() => onDownload(activeTheme, 'wallpaper')}
+            className="inline-flex items-center gap-1.5 border theme-border theme-surface px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-80 whitespace-nowrap"
+            style={{ borderRadius: 'var(--app-radius)' }}
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            Wallpaper
+          </button>
+          <button
+            type="button"
+            onClick={() => onDownload(activeTheme, 'css')}
             className="inline-flex items-center gap-1.5 border theme-border theme-surface px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-80 whitespace-nowrap"
             style={{ borderRadius: 'var(--app-radius)' }}
           >
             <Code2 className="h-3.5 w-3.5" />
-            Export CSS
+            CSS File
           </button>
           <button
             type="button"
-            onClick={handleDownloadJson}
+            onClick={() => onDownload(activeTheme, 'itz')}
             className="inline-flex items-center gap-1.5 theme-accent-bg px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
             style={{ borderRadius: 'var(--app-radius)' }}
           >
             <Download className="h-3.5 w-3.5" />
-            Download Pack
+            Download .itz
           </button>
         </div>
       </div>

@@ -5,14 +5,14 @@ export type AppView = 'discover' | 'studio' | 'saved' | 'preview';
 interface TopBarProps {
   activeView: AppView;
   onNavigate: (view: AppView) => void;
-  savedCount: number;
+  onlineCount: number;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({ activeView, onNavigate, savedCount }) => {
+export const TopBar: React.FC<TopBarProps> = ({ activeView, onNavigate, onlineCount }) => {
   const navItems: { id: AppView; label: string }[] = [
     { id: 'discover', label: 'Discover' },
     { id: 'studio', label: 'Theme Studio' },
-    { id: 'saved', label: savedCount > 0 ? `Saved (${savedCount})` : 'Saved' },
+    { id: 'saved', label: `Published (${onlineCount})` },
     { id: 'preview', label: 'Live Preview' },
   ];
 
